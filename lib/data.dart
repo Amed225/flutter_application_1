@@ -6,20 +6,19 @@ import 'models/encaissement.dart';
 
 late Box _box;
 
-// -------------------- Données --------------------
+// Données
 List<Article> articles = [];
 List<Client> clients = [];
 List<Commande> commandes = [];
 List<Encaissement> encaissements = [];
 
-// ---------------- Conversion Model <-> Map ----------------
+// Conversion model <-> Map
 Map<String, dynamic> articleToMap(Article a) => {
   'id': a.id,
   'nom': a.nom,
   'quantite': a.quantite,
   'prixUnitaire': a.prixUnitaire,
 };
-
 Article articleFromMap(Map m) => Article(
   id: m['id'] ?? 0,
   nom: m['nom'] ?? '',
@@ -34,7 +33,6 @@ Map<String, dynamic> clientToMap(Client c) => {
   'quartier': c.quartier,
   'ville': c.ville,
 };
-
 Client clientFromMap(Map m) => Client(
   id: m['id'] ?? 0,
   nom: m['nom'] ?? '',
@@ -103,7 +101,6 @@ Map<String, dynamic> encaissementToMap(Encaissement e) => {
   'commandeId': e.commande.client.id,
   'montant': e.montant,
 };
-
 Encaissement encaissementFromMap(Map m) {
   final commandeId = m['commandeId'] ?? 0;
   final cmd = commandes.firstWhere(
@@ -125,13 +122,12 @@ Encaissement encaissementFromMap(Map m) {
   return Encaissement(commande: cmd, montant: (m['montant'] ?? 0).toDouble());
 }
 
-// ---------------- Hive ----------------
+// Hive
 Future<void> initHive() async {
   await Hive.initFlutter();
   _box = await Hive.openBox('appBox');
 }
 
-// Sauvegarder toutes les données
 Future<void> saveDataToStorage() async {
   await _box.put('articles', articles.map((a) => articleToMap(a)).toList());
   await _box.put('clients', clients.map((c) => clientToMap(c)).toList());
@@ -142,7 +138,6 @@ Future<void> saveDataToStorage() async {
   );
 }
 
-// Charger toutes les données
 Future<void> loadDataFromStorage() async {
   final rawArticles = _box.get('articles') as List<dynamic>? ?? [];
   articles = rawArticles
@@ -165,10 +160,9 @@ Future<void> loadDataFromStorage() async {
       .toList();
 }
 
-// ---------------- Données d'exemple ----------------
+// Exemple
 Future<void> addSampleDataIfEmpty() async {
   if (_box.get('clients') == null || (_box.get('clients') as List).isEmpty) {
-    // Clients
     clients = List.generate(
       5,
       (i) => Client(
@@ -179,34 +173,32 @@ Future<void> addSampleDataIfEmpty() async {
         ville: "Bouaké",
       ),
     );
-
-    // Produits
     articles = List.generate(
       5,
       (i) => Article(
         id: i + 1,
         nom: "Produit ${i + 1}",
         quantite: 50 + i,
-        prixUnitaire: 500 + (i * 100),
+        prixUnitaire: 500 + i * 100,
       ),
     );
-
-    // Commandes simples
-    commandes = clients.map((c) {
-      return Commande(
-        client: c,
-        avance: 0,
-        montantPaye: 0,
-        livre: false,
-        articles: [
-          ArticleCommande(
-            article: articles[0],
-            quantite: 1,
-            prixUnitaire: articles[0].prixUnitaire,
+    commandes = clients
+        .map(
+          (c) => Commande(
+            client: c,
+            avance: 0,
+            montantPaye: 0,
+            livre: false,
+            articles: [
+              ArticleCommande(
+                article: articles[0],
+                quantite: 1,
+                prixUnitaire: articles[0].prixUnitaire,
+              ),
+            ],
           ),
-        ],
-      );
-    }).toList();
+        )
+        .toList();
 
     await saveDataToStorage();
   } else {

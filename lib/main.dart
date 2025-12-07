@@ -1,22 +1,39 @@
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:provider/provider.dart';
+import 'data.dart';
 import 'screens/accueil_screen.dart';
-import 'screens/clients_screen.dart';
-import 'screens/articles_screen.dart';
 import 'screens/commandes_screen.dart';
 import 'screens/encaissements_screen.dart';
-import 'data.dart' as appdata;
+import 'models/article.dart';
+import 'models/client.dart';
+import 'models/commande.dart';
+import 'models/encaissement.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Initialiser Hive
-  await appdata.initHive();
-
-  // Ajouter les données d’exemple si Hive est vide
-  await appdata.addSampleDataIfEmpty();
-
+  await initHive();
+  await addSampleDataIfEmpty();
   runApp(const MyApp());
+}
+
+// Provider pour gérer les données globales
+class DataProvider with ChangeNotifier {
+  List<Article> get allArticles => articles;
+  List<Client> get allClients => clients;
+  List<Commande> get allCommandes => commandes;
+  List<Encaissement> get allEncaissements => encaissements;
+
+  void addCommande(Commande c) {
+    commandes.add(c);
+    saveDataToStorage();
+    notifyListeners();
+  }
+
+  void addEncaissement(Encaissement e) {
+    encaissements.add(e);
+    saveDataToStorage();
+    notifyListeners();
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -24,21 +41,23 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: "ROUMBA'SERVICE",
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-        fontFamily: "Montserrat",
-        brightness: Brightness.light,
+    final hour = DateTime.now().hour;
+    final isDark = hour >= 18 || hour < 6;
+
+    return ChangeNotifierProvider(
+      create: (_) => DataProvider(),
+      child: MaterialApp(
+        title: 'ROUMBA SERVICE',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.light(useMaterial3: true).copyWith(
+          scaffoldBackgroundColor: Colors.blue.shade50.withOpacity(0.1),
+        ),
+        darkTheme: ThemeData.dark(useMaterial3: true).copyWith(
+          scaffoldBackgroundColor: Colors.blueGrey.shade900.withOpacity(0.3),
+        ),
+        themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+        home: const AccueilScreen(),
       ),
-      home: const AccueilScreen(),
-      routes: {
-        '/clients': (_) => ClientsScreen(),
-        '/articles': (_) => ArticlesScreen(),
-        '/commandes': (_) => CommandesScreen(),
-        '/encaissements': (_) => EncaissementsScreen(),
-      },
     );
   }
 }

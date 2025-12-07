@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data.dart' as appdata;
 import '../models/commande.dart';
 import '../models/encaissement.dart';
+import '../widgets/glass_container.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
@@ -16,6 +17,9 @@ class _EncaissementsScreenState extends State<EncaissementsScreen> {
   final Map<Commande, TextEditingController> _controllers = {};
   String _filter = "Tous";
 
+  bool isSameDay(DateTime d1, DateTime d2) =>
+      d1.day == d2.day && d1.month == d2.month && d1.year == d2.year;
+
   List<Commande> get _filteredCommandes {
     if (_filter == "Payées") {
       return appdata.commandes.where((c) => c.restant <= 0).toList();
@@ -25,50 +29,16 @@ class _EncaissementsScreenState extends State<EncaissementsScreen> {
     return appdata.commandes;
   }
 
-  Future<void> _generatePDFAll() async {
-    final pdf = pw.Document();
-    pdf.addPage(
-      pw.Page(
-        build: (context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              "Rapport des Encaissements",
-              style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 10),
-            pw.Text("Date : ${DateTime.now()}"),
-            pw.SizedBox(height: 20),
-            pw.Table.fromTextArray(
-              headers: [
-                "Client",
-                "Commande",
-                "Total",
-                "Payé",
-                "Restant",
-                "Status",
-              ],
-              data: _filteredCommandes.map((c) {
-                return [
-                  c.client.nom,
-                  "CMD-${c.client.id}",
-                  "${c.montantTotal} FCFA",
-                  "${c.montantPaye} FCFA",
-                  "${c.restant} FCFA",
-                  c.restant <= 0 ? "Payée" : "Incomplète",
-                ];
-              }).toList(),
-            ),
-          ],
-        ),
-      ),
-    );
-    await Printing.layoutPdf(onLayout: (format) => pdf.save());
+  double get totalEncaisseAujourdHui {
+    final today = DateTime.now();
+    return appdata.encaissements
+        .where((e) => isSameDay(e.date, today))
+        .fold(0.0, (sum, e) => sum + e.montant);
   }
 
-  Color _rowColor(int index) {
-    return index % 2 == 0 ? Colors.grey.shade100 : Colors.white;
-  }
+  Color _rowColor(int index) => index % 2 == 0
+      ? Colors.grey.shade100.withOpacity(0.2)
+      : Colors.white.withOpacity(0.2);
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +57,22 @@ class _EncaissementsScreenState extends State<EncaissementsScreen> {
       ),
       body: Column(
         children: [
+          // Total encaissé du jour
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: GlassContainer(
+              padding: const EdgeInsets.all(16),
+              borderRadius: 16,
+              child: Text(
+                "Total encaissé aujourd'hui: ${totalEncaisseAujourdHui.toStringAsFixed(0)} FCFA",
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+          ),
+
           // Filtre
           Padding(
             padding: const EdgeInsets.all(10),
@@ -113,7 +99,7 @@ class _EncaissementsScreenState extends State<EncaissementsScreen> {
             ),
           ),
 
-          // Tableau
+          // Tableau des commandes
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -213,7 +199,11 @@ class _EncaissementsScreenState extends State<EncaissementsScreen> {
                                     c.montantPaye = c.montantTotal;
                                   }
                                   appdata.encaissements.add(
-                                    Encaissement(commande: c, montant: montant),
+                                    Encaissement(
+                                      commande: c,
+                                      montant: montant,
+                                      date: DateTime.now(),
+                                    ),
                                   );
                                   _controllers[c]?.clear();
                                   appdata.saveDataToStorage();
@@ -304,5 +294,50 @@ class _EncaissementsScreenState extends State<EncaissementsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _generatePDFAll() async {
+    final pdf = pw.Document();
+    pdf.addPage(
+      pw.Page(
+        build: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              "Rapport des Encaissements",
+              style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 10),
+            pw.Text(
+              "Date : ${DateTime.now().toLocal().toString().split(' ')[0]}",
+            ),
+            pw.SizedBox(height: 20),
+            pw.Table.fromTextArray(
+              headers: [
+                "Client",
+                "Commande",
+                "Total",
+                "Payé",
+                "Restant",
+                "Status",
+                "Date",
+              ],
+              data: _filteredCommandes.map((c) {
+                return [
+                  c.client.nom,
+                  "CMD-${c.client.id}",
+                  "${c.montantTotal} FCFA",
+                  "${c.montantPaye} FCFA",
+                  "${c.restant} FCFA",
+                  c.restant <= 0 ? "Payée" : "Incomplète",
+                  c.date.toLocal().toString().split(' ')[0],
+                ];
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+    await Printing.layoutPdf(onLayout: (format) => pdf.save());
   }
 }

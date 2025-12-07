@@ -16,26 +16,17 @@ class CommandesScreen extends StatefulWidget {
 
 class _CommandesScreenState extends State<CommandesScreen> {
   Client? selectedClient;
-  double montantPaye = 0;
   Map<Article, int> selectedArticles = {};
   Map<Article, TextEditingController> prixControllers = {};
   final TextEditingController avanceController = TextEditingController();
+  double montantPaye = 0;
 
-  double get totalCommande {
-    double total = 0;
-    selectedArticles.forEach((article, qty) {
-      double prix =
-          double.tryParse(prixControllers[article]?.text ?? '') ??
-          article.prixUnitaire;
-      total += prix * qty;
-    });
-    return total;
-  }
+  DateTime? startDate;
+  DateTime? endDate;
 
-  double get totalAvecMontantPaye => totalCommande - montantPaye;
-
-  Color _rowColor(int index) =>
-      index % 2 == 0 ? Colors.blue.shade50 : Colors.white;
+  Color _rowColor(int index) => index % 2 == 0
+      ? Colors.blue.shade50.withOpacity(0.2)
+      : Colors.white.withOpacity(0.2);
 
   @override
   void dispose() {
@@ -44,8 +35,33 @@ class _CommandesScreenState extends State<CommandesScreen> {
     super.dispose();
   }
 
+  double get totalCommande {
+    double total = 0;
+    selectedArticles.forEach((article, qty) {
+      double prix = double.tryParse(prixControllers[article]?.text ?? '') ?? 0;
+      if (prix > 0 && qty > 0) total += prix * qty;
+    });
+    return total;
+  }
+
+  double get totalAvecMontantPaye => totalCommande - montantPaye;
+
   @override
   Widget build(BuildContext context) {
+    List<Commande> filteredCommandes = appdata.commandes;
+    if (startDate != null) {
+      filteredCommandes = filteredCommandes
+          .where(
+            (c) => c.date.isAfter(startDate!.subtract(const Duration(days: 1))),
+          )
+          .toList();
+    }
+    if (endDate != null) {
+      filteredCommandes = filteredCommandes
+          .where((c) => c.date.isBefore(endDate!.add(const Duration(days: 1))))
+          .toList();
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text("Commandes"),
@@ -61,7 +77,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            // Formulaire ajout commande
+            // ------------------ Création / modification de commande ------------------
             GlassContainer(
               padding: const EdgeInsets.all(16),
               borderRadius: 16,
@@ -118,7 +134,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
                           Padding(
                             padding: EdgeInsets.all(4.0),
                             child: Text(
-                              'Prix Unitaire',
+                              'Prix',
                               style: TextStyle(color: Colors.white),
                             ),
                           ),
@@ -144,14 +160,15 @@ class _CommandesScreenState extends State<CommandesScreen> {
                         int qty = selectedArticles[article] ?? 0;
 
                         if (!prixControllers.containsKey(article)) {
-                          prixControllers[article] =
-                              TextEditingController(); // vide par défaut
+                          prixControllers[article] = TextEditingController();
                         }
 
                         double prix =
-                            double.tryParse(prixControllers[article]!.text) ??
-                            article.prixUnitaire;
-                        double total = prix * qty;
+                            double.tryParse(
+                              prixControllers[article]?.text ?? '',
+                            ) ??
+                            0;
+                        double total = (prix > 0 && qty > 0) ? prix * qty : 0;
 
                         return TableRow(
                           decoration: BoxDecoration(color: _rowColor(idx)),
@@ -179,10 +196,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
                                         .toList(),
                                 onChanged: (value) {
                                   setState(() {
-                                    if (value == null || value == 0)
-                                      selectedArticles.remove(article);
-                                    else
-                                      selectedArticles[article] = value;
+                                    selectedArticles[article] = value ?? 0;
                                   });
                                 },
                               ),
@@ -193,16 +207,17 @@ class _CommandesScreenState extends State<CommandesScreen> {
                                 controller: prixControllers[article],
                                 keyboardType: TextInputType.number,
                                 decoration: const InputDecoration(
-                                  hintText: 'Prix', // champ vide
+                                  hintText: 'Prix',
                                   border: InputBorder.none,
                                 ),
-                                onChanged: (_) =>
-                                    setState(() {}), // recalcul total
+                                onChanged: (_) => setState(() {}),
                               ),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(4.0),
-                              child: Text(total.toStringAsFixed(0)),
+                              child: Text(
+                                total > 0 ? total.toStringAsFixed(0) : '',
+                              ),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(4.0),
@@ -230,7 +245,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    "Total après avance: ${totalAvecMontantPaye.toStringAsFixed(0)} FCFA",
+                    "Reste à payer: ${totalAvecMontantPaye.toStringAsFixed(0)} FCFA",
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 16),
@@ -241,166 +256,228 @@ class _CommandesScreenState extends State<CommandesScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            // Liste des commandes existantes
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: appdata.commandes.length,
-              itemBuilder: (_, i) {
-                final c = appdata.commandes[i];
-                double restant = c.montantTotal - c.montantPaye - c.avance;
 
-                return GlassContainer(
-                  padding: const EdgeInsets.all(8),
-                  borderRadius: 12,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            "${c.client.nom} - ${c.client.telephone}",
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          Row(
-                            children: [
-                              Column(
-                                children: [
-                                  Checkbox(
-                                    value: c.livre,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        c.livre = value ?? false;
-                                        appdata.saveDataToStorage();
-                                      });
-                                    },
-                                    fillColor:
-                                        MaterialStateProperty.resolveWith<
-                                          Color
-                                        >((states) {
-                                          if (states.contains(
-                                            MaterialState.selected,
-                                          )) {
-                                            return Colors.green;
-                                          }
-                                          return Colors.red;
-                                        }),
-                                  ),
-                                  Text(
-                                    c.livre ? "Livré" : "Non livré",
-                                    style: TextStyle(
-                                      color: c.livre
-                                          ? Colors.green
-                                          : Colors.red,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.picture_as_pdf),
-                                onPressed: () => _generatePDFCommande(c),
-                                tooltip: "PDF commande",
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.delete,
-                                  color: Colors.red,
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                    appdata.commandes.removeAt(i);
-                                    appdata.saveDataToStorage();
-                                  });
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
+            const SizedBox(height: 24),
+
+            // ------------------ Filtres de date ------------------
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () async {
+                      DateTime? picked = await showDatePicker(
+                        context: context,
+                        initialDate: startDate ?? DateTime.now(),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) setState(() => startDate = picked);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 8,
                       ),
-                      Table(
-                        border: TableBorder.all(color: Colors.grey.shade300),
-                        children: [
-                          const TableRow(
-                            decoration: BoxDecoration(color: Colors.blueAccent),
-                            children: [
-                              Padding(
-                                padding: EdgeInsets.all(4.0),
-                                child: Text(
-                                  'Produit',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              Padding(
-                                padding: EdgeInsets.all(4.0),
-                                child: Text(
-                                  'Quantité',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              Padding(
-                                padding: EdgeInsets.all(4.0),
-                                child: Text(
-                                  'Prix Unitaire',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              Padding(
-                                padding: EdgeInsets.all(4.0),
-                                child: Text(
-                                  'Total',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                            ],
-                          ),
-                          ...c.articles.map(
-                            (ac) => TableRow(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        startDate != null
+                            ? "Début: ${startDate!.toLocal().toString().split(' ')[0]}"
+                            : "Sélectionner date début",
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () async {
+                      DateTime? picked = await showDatePicker(
+                        context: context,
+                        initialDate: endDate ?? DateTime.now(),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) setState(() => endDate = picked);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        endDate != null
+                            ? "Fin: ${endDate!.toLocal().toString().split(' ')[0]}"
+                            : "Sélectionner date fin",
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.clear),
+                  tooltip: "Réinitialiser filtres",
+                  onPressed: () {
+                    setState(() {
+                      startDate = null;
+                      endDate = null;
+                    });
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // ------------------ Liste des commandes filtrées ------------------
+            const Text(
+              "Commandes",
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            filteredCommandes.isEmpty
+                ? const Text("Aucune commande")
+                : Column(
+                    children: filteredCommandes.map((c) {
+                      return GlassContainer(
+                        padding: const EdgeInsets.all(12),
+                        borderRadius: 16,
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(4.0),
-                                  child: Text(ac.article.nom),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.all(4.0),
-                                  child: Text(ac.quantite.toString()),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.all(4.0),
-                                  child: Text(
-                                    ac.prixUnitaire.toStringAsFixed(0),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        "${c.client.nom} - ${c.client.telephone}",
+                                      ),
+                                      Text(
+                                        "Avance: ${c.avance.toStringAsFixed(0)} FCFA",
+                                      ),
+                                      Text(
+                                        "Total: ${c.montantTotal.toStringAsFixed(0)} FCFA",
+                                      ),
+                                      Text(
+                                        "Reste: ${(c.montantTotal - c.avance).toStringAsFixed(0)} FCFA",
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.all(4.0),
-                                  child: Text(ac.total.toStringAsFixed(0)),
+                                IconButton(
+                                  icon: const Icon(Icons.picture_as_pdf),
+                                  onPressed: () => _generatePDF(c),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete),
+                                  onPressed: () => _deleteCommande(c),
                                 ),
                               ],
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "Montant total: ${c.montantTotal.toStringAsFixed(0)} FCFA",
-                      ),
-                      Text(
-                        "Montant payé en avance: ${c.avance.toStringAsFixed(0)} FCFA",
-                      ),
-                      Text(
-                        "Montant restant: ${restant.toStringAsFixed(0)} FCFA",
-                      ),
-                      const SizedBox(height: 8),
-                    ],
+                            const SizedBox(height: 4),
+                            Table(
+                              border: TableBorder.all(
+                                color: Colors.grey.shade300,
+                              ),
+                              columnWidths: const {
+                                0: FlexColumnWidth(3),
+                                1: FlexColumnWidth(1),
+                                2: FlexColumnWidth(1),
+                                3: FlexColumnWidth(1),
+                              },
+                              children: [
+                                const TableRow(
+                                  decoration: BoxDecoration(
+                                    color: Colors.blueAccent,
+                                  ),
+                                  children: [
+                                    Padding(
+                                      padding: EdgeInsets.all(4.0),
+                                      child: Text(
+                                        "Produit",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: EdgeInsets.all(4.0),
+                                      child: Text(
+                                        "Qté",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: EdgeInsets.all(4.0),
+                                      child: Text(
+                                        "Prix",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: EdgeInsets.all(4.0),
+                                      child: Text(
+                                        "Total",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                ...c.articles.map((ac) {
+                                  return TableRow(
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.all(4.0),
+                                        child: Text(ac.article.nom),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.all(4.0),
+                                        child: Text(ac.quantite.toString()),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.all(4.0),
+                                        child: Text(
+                                          ac.prixUnitaire.toStringAsFixed(0),
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.all(4.0),
+                                        child: Text(
+                                          ac.total.toStringAsFixed(0),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                }).toList(),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Checkbox(
+                                  value: c.livre,
+                                  onChanged: (v) =>
+                                      setState(() => c.livre = v ?? false),
+                                ),
+                                Text(
+                                  c.livre ? "Livré" : "Non livré",
+                                  style: TextStyle(
+                                    color: c.livre ? Colors.green : Colors.red,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
                   ),
-                );
-              },
-            ),
           ],
         ),
       ),
@@ -412,9 +489,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
 
     List<ArticleCommande> articlesList = [];
     selectedArticles.forEach((article, qty) {
-      double prix =
-          double.tryParse(prixControllers[article]?.text ?? '') ??
-          article.prixUnitaire;
+      double prix = double.tryParse(prixControllers[article]?.text ?? '') ?? 0;
       articlesList.add(
         ArticleCommande(article: article, quantite: qty, prixUnitaire: prix),
       );
@@ -427,6 +502,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
       avance: montantPaye,
       montantPaye: 0,
       livre: false,
+      date: DateTime.now(),
     );
 
     setState(() {
@@ -436,6 +512,15 @@ class _CommandesScreenState extends State<CommandesScreen> {
       selectedArticles = {};
       montantPaye = 0;
       avanceController.clear();
+      prixControllers.clear();
+    });
+  }
+
+  void _deleteCommande(Commande c) {
+    setState(() {
+      c.articles.forEach((ac) => ac.article.quantite += ac.quantite);
+      appdata.commandes.remove(c);
+      appdata.saveDataToStorage();
     });
   }
 
@@ -460,7 +545,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      "${c.client.nom} - ${c.client.telephone}",
+                      "${c.client.nom} - ${c.client.telephone} - ${c.date.toLocal().toString().split(' ')[0]}",
                       style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                     ),
                     pw.Table.fromTextArray(
@@ -488,7 +573,7 @@ class _CommandesScreenState extends State<CommandesScreen> {
     await Printing.layoutPdf(onLayout: (format) => pdf.save());
   }
 
-  Future<void> _generatePDFCommande(Commande c) async {
+  Future<void> _generatePDF(Commande c) async {
     final pdf = pw.Document();
     pdf.addPage(
       pw.Page(
@@ -497,14 +582,12 @@ class _CommandesScreenState extends State<CommandesScreen> {
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               pw.Text(
-                "Commande de ${c.client.nom}",
+                "Commande: ${c.client.nom} - ${c.date.toLocal().toString().split(' ')[0]}",
                 style: pw.TextStyle(
-                  fontSize: 22,
+                  fontSize: 20,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              pw.SizedBox(height: 10),
-              pw.Text("Téléphone: ${c.client.telephone}"),
               pw.Table.fromTextArray(
                 headers: ["Produit", "Qté", "Prix U.", "Total"],
                 data: c.articles
@@ -517,14 +600,6 @@ class _CommandesScreenState extends State<CommandesScreen> {
                       ],
                     )
                     .toList(),
-              ),
-              pw.SizedBox(height: 10),
-              pw.Text(
-                "Montant total: ${c.montantTotal.toStringAsFixed(0)} FCFA",
-              ),
-              pw.Text("Montant payé: ${c.avance.toStringAsFixed(0)} FCFA"),
-              pw.Text(
-                "Montant restant: ${(c.montantTotal - c.avance).toStringAsFixed(0)} FCFA",
               ),
             ],
           );
